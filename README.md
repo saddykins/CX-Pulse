@@ -1,5 +1,7 @@
 # CX Pulse
 
+### 📊 [View the live dashboards →](https://saddykins.github.io/CX-Pulse/)
+
 A customer-level companion to **CX Momentum**. Where Momentum tracks *branches* over time, Pulse looks at *individual customers*:
 what drives their satisfaction, how satisfied the customers who never answer surveys probably are, and which branches really perform best.
 
@@ -18,12 +20,17 @@ Every notebook is written in plain English: what each step does, the code, what 
 
 ## Dashboards
 
-Each part also has an interactive dashboard in [`docs/`](docs/): [overview](docs/index.html) · [what drives CSAT](docs/drivers.html) ·
-[filling the survey gap](docs/survey-gap.html) · [comparing branches fairly](docs/branches.html).
-They're self-contained HTML (no external libraries), work in light and dark mode and on phones, and every chart has a "Show the numbers" table.
+Each part also has an interactive dashboard:
 
-To publish them, turn on GitHub Pages: **Settings → Pages → Deploy from a branch → `main` / `docs`**.
-To rebuild them after changing the data: `.venv/bin/python python/build_dashboards.py`.
+| Dashboard | Link |
+|---|---|
+| Overview | [saddykins.github.io/CX-Pulse](https://saddykins.github.io/CX-Pulse/) |
+| 1 · What drives CSAT | [drivers](https://saddykins.github.io/CX-Pulse/drivers.html) |
+| 2 · Filling the survey gap | [survey-gap](https://saddykins.github.io/CX-Pulse/survey-gap.html) |
+| 3 · Comparing branches fairly | [branches](https://saddykins.github.io/CX-Pulse/branches.html) |
+
+They're self-contained HTML (no external libraries), work in light and dark mode and on phones, and every chart has a "Show the numbers" table.
+The source is in [`docs/`](docs/), served by GitHub Pages. To rebuild after changing the data: `.venv/bin/python python/build_dashboards.py`.
 
 ## Dataset
 
