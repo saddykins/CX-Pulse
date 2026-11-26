@@ -1,0 +1,14 @@
+{
+  "intercept": 7.6,
+  "wait_time_min": -0.06,
+  "resolution_time_hrs": -0.04,
+  "contacts_to_resolve": -0.5,
+  "staff_courtesy": 0.6,
+  "had_complaint": -1.2,
+  "tenure_years": 0.03,
+  "channel_App": 0.3,
+  "channel_Call Centre": -0.25,
+  "age": 0.0,
+  "products_held": 0.0,
+  "noise_sd": 0.8
+}

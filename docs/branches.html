@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Comparing Branches Fairly</title>
+<meta name="description" content="Ranking bank branches on actual minus expected CSAT, so busy branches with harder cases are judged fairly.">
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b; --ink-2: #52514e; --muted: #898781;
+  --grid: #e1e0d9; --axis: #c3c2b7; --border: rgba(11,11,11,0.10);
+  --s1: #2a78d6; --s2: #eb6834; --neg: #e34948; --neutral: #c3c2b7; --band: rgba(137,135,129,0.14);
+  --accent-ink: #1c5cab;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
+    --s1: #3987e5; --s2: #d95926; --neg: #e66767; --neutral: #5a5955; --band: rgba(195,194,183,0.12);
+    --accent-ink: #86b6ef;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+  --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
+  --s1: #3987e5; --s2: #d95926; --neg: #e66767; --neutral: #5a5955; --band: rgba(195,194,183,0.12);
+  --accent-ink: #86b6ef;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink);
+       font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 24px 16px 64px; }
+nav { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; margin-bottom: 28px; }
+nav a { color: var(--ink-2); text-decoration: none; padding: 2px 0; border-bottom: 2px solid transparent; }
+nav a:hover { color: var(--ink); }
+nav a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--s1); font-weight: 600; }
+.eyebrow { color: var(--ink-2); font-size: 13px; letter-spacing: .04em; text-transform: uppercase; margin: 0 0 6px; }
+h1 { font-size: 32px; line-height: 1.2; margin: 0 0 12px; }
+h2 { font-size: 19px; margin: 0 0 4px; }
+h3 { font-size: 14px; margin: 0 0 4px; color: var(--ink); }
+p { margin: 0 0 10px; }
+.lede { font-size: 17px; color: var(--ink-2); max-width: 760px; margin-bottom: 24px; }
+.sub { color: var(--ink-2); font-size: 14px; margin-bottom: 14px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+        padding: 20px; margin: 0 0 20px; }
+.intro { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; }
+.intro p { color: var(--ink-2); font-size: 14.5px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 0 0 20px; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+.tile-label { color: var(--ink-2); font-size: 13.5px; }
+.tile-value { font-size: 30px; font-weight: 600; line-height: 1.25; margin-top: 4px; }
+.tile-note { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.chart { width: 100%; position: relative; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { font: 12.5px system-ui, -apple-system, "Segoe UI", sans-serif; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink-2); margin: 0 0 8px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.key-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.key-bar { width: 14px; height: 10px; border-radius: 2px; display: inline-block; }
+.key-line { width: 16px; height: 2px; display: inline-block; }
+.explain { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px;
+           border-top: 1px solid var(--grid); margin-top: 16px; padding-top: 14px; }
+.explain p { color: var(--ink-2); font-size: 14px; margin: 0; }
+details.numbers { margin-top: 12px; font-size: 13.5px; }
+details.numbers summary { cursor: pointer; color: var(--accent-ink); }
+.table-scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; margin-top: 8px; font-size: 13.5px; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--grid); }
+th { color: var(--ink-2); font-weight: 600; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.findings ol { margin: 0; padding-left: 20px; }
+.findings li { margin-bottom: 8px; }
+.caveat { border-left: 3px solid var(--axis); padding-left: 12px; color: var(--ink-2); font-size: 14px; }
+.next { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 14px; }
+.next a { color: var(--accent-ink); }
+.cards3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 20px; }
+.cards3 a.card { display: block; color: inherit; text-decoration: none; margin: 0; }
+.cards3 a.card:hover { border-color: var(--s1); }
+.cards3 .num-label { color: var(--accent-ink); font-weight: 600; font-size: 13px; }
+.big-finding { font-size: 22px; font-weight: 600; margin: 8px 0; }
+.tooltip { position: fixed; pointer-events: none; z-index: 10; background: var(--surface); color: var(--ink);
+           border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px;
+           box-shadow: 0 4px 16px rgba(0,0,0,0.12); max-width: 260px; display: none; }
+.tooltip .tv { font-weight: 600; font-size: 14px; }
+.tooltip .tl { color: var(--ink-2); }
+.tooltip .row { display: flex; align-items: center; gap: 6px; }
+.hit { fill: transparent; cursor: default; outline: none; }
+.hit:hover + .mark, .hit:focus + .mark { opacity: .8; }
+.hit:focus-visible { stroke: var(--ink); stroke-width: 1; }
+footer { color: var(--muted); font-size: 13px; margin-top: 32px; }
+@media (max-width: 560px) { h1 { font-size: 26px; } .tile-value { font-size: 26px; } .card { padding: 16px 12px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav aria-label="Dashboards"><a href="index.html">Overview</a><a href="drivers.html">1 · What drives CSAT</a><a href="survey-gap.html">2 · Filling the survey gap</a><a href="branches.html" aria-current=page>3 · Comparing branches fairly</a></nav>
+
+<p class="eyebrow">CX Pulse · Part 3</p>
+<h1>Comparing branches fairly</h1>
+<p class="lede">Ranking branches by average CSAT punishes the busy ones: they face longer queues, harder problems and more complaints.
+This analysis asks a fairer question: did each branch do better or worse than <em>its own cases</em> would predict?</p>
+
+<section class="card intro">
+  <div><h3>The question</h3><p>Which branch teams genuinely perform best once the difficulty of their cases is taken into account?</p></div>
+  <div><h3>The method in plain English</h3><p>For each surveyed customer, the CSAT recipe predicts what an average branch would score with that
+  case. <strong>Actual − expected</strong>, averaged over a branch, is the part down to the branch team.</p></div>
+  <div><h3>How we check it</h3><p>Each branch was given a hidden team quality when the data was created. The fair ranking can be compared with it.</p></div>
+</section>
+
+<div class="tiles">
+  <div class="tile"><div class="tile-label">Branches compared</div><div class="tile-value">10</div><div class="tile-note">about 99 survey answers each</div></div>
+  <div class="tile"><div class="tile-label">Margin of error per branch</div><div class="tile-value">±0.16</div><div class="tile-note">smaller gaps could be luck</div></div>
+  <div class="tile"><div class="tile-label">Biggest rise</div><div class="tile-value">Harbour</div><div class="tile-note">10th → 3rd</div></div>
+  <div class="tile"><div class="tile-label">Biggest fall</div><div class="tile-value">Meadow</div><div class="tile-note">2nd → 10th</div></div>
+</div>
+
+
+<section class="card">
+  <h2>The usual league table: average CSAT by branch</h2>
+  <p class="sub">Average CSAT of surveyed customers, highest first. This is how branches are usually ranked.</p>
+  <div class="chart" id="c-raw" role="img" aria-label="The usual league table: average CSAT by branch"></div>
+  <details class="numbers"><summary>Show the numbers, with each branch&#x27;s case mix</summary><div class="table-scroll"><table><thead><tr><th>Branch</th><th class=num>Average CSAT</th><th class=num>Avg wait (min)</th><th class=num>Avg contacts</th><th class=num>Avg hours to fix</th><th class=num>Complaint rate</th></tr></thead><tbody><tr><td>Lakeside</td><td class=num>6.85</td><td class=num>7.9</td><td class=num>1.5</td><td class=num>7.8</td><td class=num>7%</td></tr><tr><td>Meadow</td><td class=num>6.76</td><td class=num>5.8</td><td class=num>1.4</td><td class=num>6.6</td><td class=num>10%</td></tr><tr><td>Hillview</td><td class=num>6.74</td><td class=num>8.2</td><td class=num>1.6</td><td class=num>8.4</td><td class=num>10%</td></tr><tr><td>Riverside</td><td class=num>6.72</td><td class=num>11.2</td><td class=num>1.9</td><td class=num>11.2</td><td class=num>12%</td></tr><tr><td>Parkside</td><td class=num>6.65</td><td class=num>10.4</td><td class=num>1.6</td><td class=num>7.1</td><td class=num>9%</td></tr><tr><td>Westfield</td><td class=num>6.64</td><td class=num>10.4</td><td class=num>1.7</td><td class=num>9.7</td><td class=num>11%</td></tr><tr><td>Old Town</td><td class=num>6.40</td><td class=num>9.5</td><td class=num>1.9</td><td class=num>12.6</td><td class=num>13%</td></tr><tr><td>City Centre</td><td class=num>6.09</td><td class=num>14.7</td><td class=num>2.1</td><td class=num>16.4</td><td class=num>15%</td></tr><tr><td>Northgate</td><td class=num>6.03</td><td class=num>13.0</td><td class=num>1.9</td><td class=num>12.1</td><td class=num>14%</td></tr><tr><td>Harbour</td><td class=num>5.91</td><td class=num>16.1</td><td class=num>2.2</td><td class=num>15.2</td><td class=num>19%</td></tr></tbody></table></div></details>
+  <div class="explain">
+    <div><h3>What this shows</h3><p>Lakeside and Meadow top the table; City Centre, Northgate and Harbour sit at the bottom.</p></div>
+    <div><h3>What it means for the bank</h3><p>Taken at face value, the bottom branches look like they need fixing. The next table shows why that may be unfair.</p></div>
+  </div>
+</section>
+
+
+<section class="card">
+  <h2>The fair league table: actual minus expected CSAT</h2>
+  <p class="sub">How much happier (right) or less happy (left) each branch&#x27;s customers were than their cases predict. The shaded band is the ±0.16 margin of error; grey bars fall inside it.</p>
+  <div class="chart" id="c-fair" role="img" aria-label="The fair league table: actual minus expected CSAT"></div>
+  <details class="numbers"><summary>Show the numbers</summary><div class="table-scroll"><table><thead><tr><th>Branch</th><th class=num>Answers</th><th class=num>Actual</th><th class=num>Expected</th><th class=num>Difference</th><th class=num>Margin</th><th class=num>Verdict</th></tr></thead><tbody><tr><td>Riverside</td><td class=num>89</td><td class=num>6.72</td><td class=num>6.41</td><td class=num>+0.31</td><td class=num>±0.17</td><td class=num>Better than expected</td></tr><tr><td>City Centre</td><td class=num>105</td><td class=num>6.09</td><td class=num>5.79</td><td class=num>+0.29</td><td class=num>±0.16</td><td class=num>Better than expected</td></tr><tr><td>Harbour</td><td class=num>106</td><td class=num>5.91</td><td class=num>5.75</td><td class=num>+0.17</td><td class=num>±0.16</td><td class=num>Better than expected</td></tr><tr><td>Westfield</td><td class=num>90</td><td class=num>6.64</td><td class=num>6.61</td><td class=num>+0.03</td><td class=num>±0.17</td><td class=num>About as expected</td></tr><tr><td>Old Town</td><td class=num>108</td><td class=num>6.40</td><td class=num>6.44</td><td class=num>−0.04</td><td class=num>±0.15</td><td class=num>About as expected</td></tr><tr><td>Hillview</td><td class=num>104</td><td class=num>6.74</td><td class=num>6.79</td><td class=num>−0.05</td><td class=num>±0.16</td><td class=num>About as expected</td></tr><tr><td>Lakeside</td><td class=num>103</td><td class=num>6.85</td><td class=num>6.91</td><td class=num>−0.06</td><td class=num>±0.16</td><td class=num>About as expected</td></tr><tr><td>Parkside</td><td class=num>91</td><td class=num>6.65</td><td class=num>6.73</td><td class=num>−0.07</td><td class=num>±0.17</td><td class=num>About as expected</td></tr><tr><td>Northgate</td><td class=num>103</td><td class=num>6.03</td><td class=num>6.25</td><td class=num>−0.22</td><td class=num>±0.16</td><td class=num>Worse than expected</td></tr><tr><td>Meadow</td><td class=num>98</td><td class=num>6.76</td><td class=num>7.10</td><td class=num>−0.33</td><td class=num>±0.16</td><td class=num>Worse than expected</td></tr></tbody></table></div></details>
+  <div class="explain">
+    <div><h3>What this shows</h3><p>Riverside, City Centre and Harbour beat expectations by more than luck could explain. Meadow falls furthest short. The grey branches are within the margin: no clear evidence either way.</p></div>
+    <div><h3>What it means for the bank</h3><p>These are the teams to learn from (right) and to support (left). The usual league table points in almost the opposite direction.</p></div>
+  </div>
+</section>
+
+
+<section class="card">
+  <h2>How the rankings change</h2>
+  <p class="sub">Each line joins a branch&#x27;s position on the usual league table (left) to its position on the fair one (right).</p>
+  <div class="chart" id="c-slope" role="img" aria-label="How the rankings change"></div>
+  <details class="numbers"><summary>Show the numbers</summary><table><thead><tr><th>Branch</th><th class=num>Usual rank</th><th class=num>Fair rank</th></tr></thead><tbody><tr><td>Riverside</td><td class=num>4</td><td class=num>1</td></tr><tr><td>City Centre</td><td class=num>8</td><td class=num>2</td></tr><tr><td>Harbour</td><td class=num>10</td><td class=num>3</td></tr><tr><td>Westfield</td><td class=num>6</td><td class=num>4</td></tr><tr><td>Old Town</td><td class=num>7</td><td class=num>5</td></tr><tr><td>Hillview</td><td class=num>3</td><td class=num>6</td></tr><tr><td>Lakeside</td><td class=num>1</td><td class=num>7</td></tr><tr><td>Parkside</td><td class=num>5</td><td class=num>8</td></tr><tr><td>Northgate</td><td class=num>9</td><td class=num>9</td></tr><tr><td>Meadow</td><td class=num>2</td><td class=num>10</td></tr></tbody></table></details>
+  <div class="explain">
+    <div><h3>What this shows</h3><p>Harbour climbs from 10th to 3rd, while Meadow drops from 2nd to 10th.</p></div>
+    <div><h3>What it means for the bank</h3><p>Judged on the usual table, the bank would praise a struggling team and criticise strong ones working with the hardest cases.</p></div>
+  </div>
+</section>
+
+
+<section class="card">
+  <h2>Did the fair comparison find the hidden team quality?</h2>
+  <p class="sub">Fair score (actual − expected) next to the team quality planted in the data, in CSAT points.</p>
+  <div class="chart" id="c-truth" role="img" aria-label="Did the fair comparison find the hidden team quality?"></div>
+  <details class="numbers"><summary>Show the numbers</summary><table><thead><tr><th>Branch</th><th class=num>Fair score</th><th class=num>Hidden team quality</th></tr></thead><tbody><tr><td>Riverside</td><td class=num>+0.31</td><td class=num>+0.2</td></tr><tr><td>City Centre</td><td class=num>+0.29</td><td class=num>+0.4</td></tr><tr><td>Harbour</td><td class=num>+0.17</td><td class=num>+0.1</td></tr><tr><td>Westfield</td><td class=num>+0.03</td><td class=num>+0.1</td></tr><tr><td>Old Town</td><td class=num>−0.04</td><td class=num>0.0</td></tr><tr><td>Hillview</td><td class=num>−0.05</td><td class=num>−0.1</td></tr><tr><td>Lakeside</td><td class=num>−0.06</td><td class=num>0.0</td></tr><tr><td>Parkside</td><td class=num>−0.07</td><td class=num>−0.1</td></tr><tr><td>Northgate</td><td class=num>−0.22</td><td class=num>−0.2</td></tr><tr><td>Meadow</td><td class=num>−0.33</td><td class=num>−0.4</td></tr></tbody></table></details>
+  <div class="explain">
+    <div><h3>What this shows</h3><p>The two dots line up closely for every branch: strong teams come out on top and weak ones at the bottom. Small differences in order (for example between the top two) are well within the margin of error.</p></div>
+    <div><h3>What it means for the bank</h3><p>Comparing against expected CSAT recovers real team performance; raw averages do not.</p></div>
+  </div>
+</section>
+
+<section class="card findings">
+  <h2>Key findings</h2>
+  <ol>
+    <li><strong>Raw CSAT rankings are unfair:</strong> busy branches face harder cases and score lower regardless of how good their team is.</li>
+    <li><strong>Comparing actual with expected CSAT reverses the picture:</strong> Harbour rises from 10th to 3rd; Meadow falls from 2nd to 10th.</li>
+    <li><strong>The fair ranking matches the hidden team quality</strong>, which the raw ranking does not.</li>
+    <li><strong>Only differences bigger than about ±0.16</strong> should be acted on with roughly 100 survey answers per branch.</li>
+  </ol>
+  <p class="caveat" style="margin-top:14px">Waits and repeat contacts were treated as part of each branch's case mix. If some of that is really the branch's fault
+  (for example, poor staffing causing queues), a stricter version would leave those drivers out of the expected score. It's a judgement call worth stating.</p>
+</section>
+
+<div class="next"><a href="survey-gap.html">← Filling the survey gap</a><a href="index.html">Back to the overview</a></div>
+
+<footer>CX Pulse · synthetic data with planted answers, built with Python (pandas, statsmodels) · all charts drawn without external libraries</footer>
+</div>
+<script type="application/json" id="data">{"raw": [{"label": "Lakeside", "values": [6.846]}, {"label": "Meadow", "values": [6.761]}, {"label": "Hillview", "values": [6.737]}, {"label": "Riverside", "values": [6.721]}, {"label": "Parkside", "values": [6.654]}, {"label": "Westfield", "values": [6.64]}, {"label": "Old Town", "values": [6.395]}, {"label": "City Centre", "values": [6.088]}, {"label": "Northgate", "values": [6.027]}, {"label": "Harbour", "values": [5.913]}], "fair": [{"label": "Riverside", "value": 0.311, "color": "var(--s1)", "tip": [{"value": "+0.31", "label": "Riverside"}, {"label": "Better than expected \u00b7 margin \u00b10.17"}, {"label": "actual 6.72 vs expected 6.41"}]}, {"label": "City Centre", "value": 0.295, "color": "var(--s1)", "tip": [{"value": "+0.29", "label": "City Centre"}, {"label": "Better than expected \u00b7 margin \u00b10.16"}, {"label": "actual 6.09 vs expected 5.79"}]}, {"label": "Harbour", "value": 0.167, "color": "var(--s1)", "tip": [{"value": "+0.17", "label": "Harbour"}, {"label": "Better than expected \u00b7 margin \u00b10.16"}, {"label": "actual 5.91 vs expected 5.75"}]}, {"label": "Westfield", "value": 0.028, "color": "var(--neutral)", "tip": [{"value": "+0.03", "label": "Westfield"}, {"label": "About as expected \u00b7 margin \u00b10.17"}, {"label": "actual 6.64 vs expected 6.61"}]}, {"label": "Old Town", "value": -0.045, "color": "var(--neutral)", "tip": [{"value": "\u22120.04", "label": "Old Town"}, {"label": "About as expected \u00b7 margin \u00b10.15"}, {"label": "actual 6.40 vs expected 6.44"}]}, {"label": "Hillview", "value": -0.054, "color": "var(--neutral)", "tip": [{"value": "\u22120.05", "label": "Hillview"}, {"label": "About as expected \u00b7 margin \u00b10.16"}, {"label": "actual 6.74 vs expected 6.79"}]}, {"label": "Lakeside", "value": -0.061, "color": "var(--neutral)", "tip": [{"value": "\u22120.06", "label": "Lakeside"}, {"label": "About as expected \u00b7 margin \u00b10.16"}, {"label": "actual 6.85 vs expected 6.91"}]}, {"label": "Parkside", "value": -0.072, "color": "var(--neutral)", "tip": [{"value": "\u22120.07", "label": "Parkside"}, {"label": "About as expected \u00b7 margin \u00b10.17"}, {"label": "actual 6.65 vs expected 6.73"}]}, {"label": "Northgate", "value": -0.221, "color": "var(--neg)", "tip": [{"value": "\u22120.22", "label": "Northgate"}, {"label": "Worse than expected \u00b7 margin \u00b10.16"}, {"label": "actual 6.03 vs expected 6.25"}]}, {"label": "Meadow", "value": -0.334, "color": "var(--neg)", "tip": [{"value": "\u22120.33", "label": "Meadow"}, {"label": "Worse than expected \u00b7 margin \u00b10.16"}, {"label": "actual 6.76 vs expected 7.10"}]}], "band": [-0.16041436536603762, 0.16041436536603762], "slope": [{"label": "Lakeside", "left": 1, "right": 7, "color": "var(--neg)"}, {"label": "Meadow", "left": 2, "right": 10, "color": "var(--neg)"}, {"label": "Hillview", "left": 3, "right": 6, "color": "var(--neutral)"}, {"label": "Riverside", "left": 4, "right": 1, "color": "var(--neutral)"}, {"label": "Parkside", "left": 5, "right": 8, "color": "var(--neutral)"}, {"label": "Westfield", "left": 6, "right": 4, "color": "var(--neutral)"}, {"label": "Old Town", "left": 7, "right": 5, "color": "var(--neutral)"}, {"label": "City Centre", "left": 8, "right": 2, "color": "var(--s1)"}, {"label": "Northgate", "left": 9, "right": 9, "color": "var(--neutral)"}, {"label": "Harbour", "left": 10, "right": 3, "color": "var(--s1)"}], "truth": [{"label": "Riverside", "values": [0.311, 0.2]}, {"label": "City Centre", "values": [0.295, 0.4]}, {"label": "Harbour", "values": [0.167, 0.1]}, {"label": "Westfield", "values": [0.028, 0.1]}, {"label": "Old Town", "values": [-0.045, 0.0]}, {"label": "Hillview", "values": [-0.054, -0.1]}, {"label": "Lakeside", "values": [-0.061, 0.0]}, {"label": "Parkside", "values": [-0.072, -0.1]}, {"label": "Northgate", "values": [-0.221, -0.2]}, {"label": "Meadow", "values": [-0.334, -0.4]}]}</script>
+<script>
+const NS = "http://www.w3.org/2000/svg";
+const DATA = JSON.parse(document.getElementById("data").textContent);
+const tip = document.createElement("div"); tip.className = "tooltip"; document.body.appendChild(tip);
+
+function el(tag, attrs = {}, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function txt(parent, x, y, s, attrs = {}) {
+  const t = el("text", Object.assign({ x, y, fill: "var(--ink-2)" }, attrs), parent);
+  t.textContent = s; return t;
+}
+function showTip(evt, lines) {
+  tip.replaceChildren();
+  for (const l of lines) {
+    const row = document.createElement("div"); row.className = "row";
+    if (l.color) { const k = document.createElement("span"); k.className = "key-line"; k.style.background = l.color; row.appendChild(k); }
+    if (l.value !== undefined) { const v = document.createElement("span"); v.className = "tv"; v.textContent = l.value; row.appendChild(v); }
+    if (l.label) { const s = document.createElement("span"); s.className = "tl"; s.textContent = l.label; row.appendChild(s); }
+    tip.appendChild(row);
+  }
+  tip.style.display = "block";
+  let x, y;
+  if (evt.type === "focus") { const r = evt.target.getBoundingClientRect(); x = r.left + r.width / 2; y = r.top; }
+  else { x = evt.clientX; y = evt.clientY; }
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.min(Math.max(8, x + 14), window.innerWidth - w - 8) + "px";
+  tip.style.top = Math.max(8, y - h - 12) + "px";
+}
+function hideTip() { tip.style.display = "none"; }
+function bindTip(node, lines) {
+  node.setAttribute("tabindex", "0");
+  node.addEventListener("pointermove", e => showTip(e, lines));
+  node.addEventListener("pointerleave", hideTip);
+  node.addEventListener("focus", e => showTip(e, lines));
+  node.addEventListener("blur", hideTip);
+}
+function niceTicks(lo, hi, n = 5) {
+  const span = hi - lo, step0 = span / n, mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  const err = step0 / mag, step = (err >= 7.5 ? 10 : err >= 3.5 ? 5 : err >= 1.5 ? 2 : 1) * mag;
+  const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+const fmtSigned = (v, dp = 2) => {
+  if (Math.abs(v) < 0.5 * Math.pow(10, -dp)) return (0).toFixed(dp);
+  return (v > 0 ? "+" : "−") + Math.abs(v).toFixed(dp);
+};
+const fmtPct = v => Math.round(v * 100) + "%";
+// Horizontal bar whose data end is rounded and baseline end is square
+function barPath(x0, x1, y, h, r = 4) {
+  const left = Math.min(x0, x1), right = Math.max(x0, x1), w = right - left;
+  r = Math.min(r, w / 2, h / 2);
+  if (x1 >= x0) return `M${left},${y}H${right - r}Q${right},${y} ${right},${y + r}V${y + h - r}Q${right},${y + h} ${right - r},${y + h}H${left}Z`;
+  return `M${right},${y}H${left + r}Q${left},${y} ${left},${y + r}V${y + h - r}Q${left},${y + h} ${left + r},${y + h}H${right}Z`;
+}
+function colPath(x, y0, y1, w, r = 4) {
+  const top = Math.min(y0, y1), h = Math.abs(y1 - y0); r = Math.min(r, w / 2, h);
+  return `M${x},${y0}V${top + r}Q${x},${top} ${x + r},${top}H${x + w - r}Q${x + w},${top} ${x + w},${top + r}V${y0}Z`;
+}
+function axisX(svg, x, ticks, y0, y1, fmt) {
+  for (const t of ticks) {
+    el("line", { x1: x(t), x2: x(t), y1: y0, y2: y1, stroke: t === 0 ? "var(--axis)" : "var(--grid)", "stroke-width": 1 }, svg);
+    txt(svg, x(t), y1 + 16, fmt(t), { "text-anchor": "middle", fill: "var(--muted)", "font-variant-numeric": "tabular-nums" });
+  }
+}
+
+// ---- Horizontal bars (can be negative). rows: {label, value, color, tip:[...]}
+function hbar(id, cfg) {
+  const root = document.getElementById(id);
+  function draw() {
+    root.replaceChildren();
+    const W = root.clientWidth, narrow = W < 560;
+    // On narrow screens the row name sits above its bar, so the bars get the full width
+    const labelW = narrow ? 0 : 210, rowH = narrow ? 46 : 34, barH = 16, top = cfg.band ? 22 : 6;
+    const barOffset = narrow ? 22 : (rowH - barH) / 2;
+    const H = top + cfg.rows.length * rowH + 28;
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H }, root);
+    const vals = cfg.rows.map(r => r.value).concat([0], cfg.band ? cfg.band : []);
+    let lo = Math.min(...vals), hi = Math.max(...vals); const pad = (hi - lo) * 0.03;
+    lo = lo < 0 ? lo - pad : 0; hi = hi > 0 ? hi + pad : 0;
+    // Fixed room for value labels beyond the bar ends, so they never collide with row names
+    const room = narrow ? 44 : 52;
+    const x0 = labelW + 10 + (lo < 0 ? room : 0), x1 = W - 8 - (hi > 0 ? (cfg.rightRoom || room) : 0);
+    const x = v => x0 + (v - lo) / (hi - lo) * (x1 - x0);
+    const yEnd = top + cfg.rows.length * rowH;
+    axisX(svg, x, niceTicks(lo, hi, narrow ? 4 : 6), top, yEnd, cfg.tickFmt || (v => v));
+    if (cfg.band) {
+      el("rect", { x: x(cfg.band[0]), y: top, width: x(cfg.band[1]) - x(cfg.band[0]), height: yEnd - top, fill: "var(--band)" }, svg);
+      txt(svg, (x(cfg.band[0]) + x(cfg.band[1])) / 2, top - 8, cfg.bandLabel || "",
+          { "text-anchor": "middle", fill: "var(--muted)", "font-size": 11.5 });
+    }
+    cfg.rows.forEach((r, i) => {
+      const y = top + i * rowH + barOffset;
+      if (narrow) txt(svg, 0, top + i * rowH + 15, r.label, { fill: "var(--ink)" });
+      else txt(svg, labelW, y + barH / 2 + 4, r.label, { "text-anchor": "end", fill: "var(--ink)" });
+      const g = el("g", {}, svg);
+      const hit = el("rect", { class: "hit", x: 0, y: top + i * rowH, width: W, height: rowH }, g);
+      el("path", { class: "mark", d: barPath(x(0), x(r.value), y, barH), style: `fill:${r.color}` }, g);
+      const right = r.value >= 0;
+      txt(g, x(r.value) + (right ? 6 : -6), y + barH / 2 + 4, r.display || cfg.fmt(r.value),
+          { "text-anchor": right ? "start" : "end", fill: "var(--ink)", "font-weight": 600 });
+      bindTip(hit, r.tip || [{ value: cfg.fmt(r.value), label: r.label }]);
+    });
+    el("line", { x1: x(0), x2: x(0), y1: top, y2: yEnd, stroke: "var(--axis)", "stroke-width": 1 }, svg);
+  }
+  draw(); new ResizeObserver(draw).observe(root);
+}
+
+// ---- Dot plot. rows: {label, values:[...]}, series: [{name, color}]
+function dotplot(id, cfg) {
+  const root = document.getElementById(id);
+  function draw() {
+    root.replaceChildren();
+    if (cfg.series.length > 1) {
+      const lg = document.createElement("div"); lg.className = "legend";
+      for (const s of cfg.series) {
+        const sp = document.createElement("span"), k = document.createElement("span");
+        k.className = "key-dot";
+        if (cfg.series.indexOf(s) === 0) k.style.background = s.color;
+        else { k.style.border = `2.5px solid ${s.color}`; k.style.width = k.style.height = "12px"; }
+        sp.appendChild(k);
+        sp.appendChild(document.createTextNode(s.name)); lg.appendChild(sp);
+      }
+      root.appendChild(lg);
+    }
+    const W = root.clientWidth, narrow = W < 560;
+    const labelW = narrow ? Math.min(150, W * 0.42) : 210, rowH = 30, top = 6;
+    const H = top + cfg.rows.length * rowH + 28;
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H }, root);
+    const all = cfg.rows.flatMap(r => r.values).concat(cfg.domain || []);
+    let lo = Math.min(...all), hi = Math.max(...all); const pad = (hi - lo) * 0.08;
+    lo = cfg.domain ? cfg.domain[0] : lo - pad; hi = cfg.domain ? cfg.domain[1] : hi + pad;
+    const x0 = labelW + 12, x1 = W - 16, x = v => x0 + (v - lo) / (hi - lo) * (x1 - x0);
+    const yEnd = top + cfg.rows.length * rowH;
+    axisX(svg, x, niceTicks(lo, hi, narrow ? 4 : 6), top, yEnd, cfg.tickFmt || (v => v));
+    cfg.rows.forEach((r, i) => {
+      const cy = top + i * rowH + rowH / 2;
+      txt(svg, labelW, cy + 4, r.label, { "text-anchor": "end", fill: "var(--ink)" });
+      const g = el("g", {}, svg);
+      const hit = el("rect", { class: "hit", x: 0, y: top + i * rowH, width: W, height: rowH }, g);
+      if (r.values.length > 1)
+        el("line", { x1: x(Math.min(...r.values)), x2: x(Math.max(...r.values)), y1: cy, y2: cy, stroke: "var(--axis)", "stroke-width": 2 }, g);
+      // Later series are drawn as hollow rings so an overlapping earlier dot stays visible
+      r.values.forEach((v, j) => j === 0
+        ? el("circle", { cx: x(v), cy, r: 5.5, style: `fill:${cfg.series[j].color}`, stroke: "var(--surface)", "stroke-width": 2 }, g)
+        : el("circle", { cx: x(v), cy, r: 6, fill: "none", style: `stroke:${cfg.series[j].color}`, "stroke-width": 2.5 }, g));
+      if (cfg.labelValue) txt(g, x(Math.max(...r.values)) + 12, cy + 4, cfg.fmt(r.values[0]), { fill: "var(--ink)", "font-weight": 600 });
+      bindTip(hit, [{ label: r.label }].concat(r.values.map((v, j) => ({ color: cfg.series[j].color, value: cfg.fmt(v), label: cfg.series[j].name }))));
+    });
+  }
+  draw(); new ResizeObserver(draw).observe(root);
+}
+
+// ---- Columns with an optional reference line. rows: {label, value, note}
+function columns(id, cfg) {
+  const root = document.getElementById(id);
+  function draw() {
+    root.replaceChildren();
+    const W = root.clientWidth, H = 260, left = 44, right = 12, top = 22, bottom = 34;
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H }, root);
+    const hi = Math.max(...cfg.rows.map(r => r.value), cfg.ref ? cfg.ref.value : 0) * 1.15;
+    const y = v => top + (1 - v / hi) * (H - top - bottom);
+    for (const t of niceTicks(0, hi, 4)) {
+      el("line", { x1: left, x2: W - right, y1: y(t), y2: y(t), stroke: t === 0 ? "var(--axis)" : "var(--grid)" }, svg);
+      txt(svg, left - 8, y(t) + 4, cfg.tickFmt(t), { "text-anchor": "end", fill: "var(--muted)" });
+    }
+    const band = (W - left - right) / cfg.rows.length, bw = Math.min(24, band * 0.5);
+    cfg.rows.forEach((r, i) => {
+      const cx = left + band * i + band / 2;
+      const g = el("g", {}, svg);
+      const hit = el("rect", { class: "hit", x: cx - band / 2, y: top, width: band, height: H - top - bottom }, g);
+      el("path", { class: "mark", d: colPath(cx - bw / 2, y(0), y(r.value), bw), style: `fill:${cfg.color}` }, g);
+      txt(g, cx, y(r.value) - 7, cfg.fmt(r.value), { "text-anchor": "middle", fill: "var(--ink)", "font-weight": 600 });
+      txt(svg, cx, H - bottom + 18, r.label, { "text-anchor": "middle", fill: "var(--ink-2)" });
+      bindTip(hit, [{ value: cfg.fmt(r.value), label: r.note || r.label }]);
+    });
+    if (cfg.ref) {
+      el("line", { x1: left, x2: W - right, y1: y(cfg.ref.value), y2: y(cfg.ref.value), stroke: "var(--ink-2)", "stroke-width": 1.5 }, svg);
+      txt(svg, W - right, y(cfg.ref.value) - 6, cfg.ref.label, { "text-anchor": "end", fill: "var(--ink-2)" });
+    }
+  }
+  draw(); new ResizeObserver(draw).observe(root);
+}
+
+// ---- Scatter with a y = x reference line and nearest-point hover
+function scatter(id, cfg) {
+  const root = document.getElementById(id);
+  function draw() {
+    root.replaceChildren();
+    const W = root.clientWidth, H = Math.min(420, Math.max(300, W * 0.62)), left = 44, right = 14, top = 10, bottom = 42;
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H }, root);
+    const [lo, hi] = cfg.domain;
+    const x = v => left + (v - lo) / (hi - lo) * (W - left - right), y = v => top + (1 - (v - lo) / (hi - lo)) * (H - top - bottom);
+    for (const t of niceTicks(lo, hi, 5)) {
+      el("line", { x1: left, x2: W - right, y1: y(t), y2: y(t), stroke: "var(--grid)" }, svg);
+      el("line", { x1: x(t), x2: x(t), y1: top, y2: H - bottom, stroke: "var(--grid)" }, svg);
+      txt(svg, left - 8, y(t) + 4, t, { "text-anchor": "end", fill: "var(--muted)" });
+      txt(svg, x(t), H - bottom + 16, t, { "text-anchor": "middle", fill: "var(--muted)" });
+    }
+    txt(svg, (left + W - right) / 2, H - 6, cfg.xLabel, { "text-anchor": "middle", fill: "var(--ink-2)" });
+    txt(svg, left + 4, top + 12, cfg.yLabel, { fill: "var(--ink-2)" });
+    const g = el("g", {}, svg);
+    for (const [a, b] of cfg.points) el("circle", { cx: x(a), cy: y(b), r: 4, style: "fill:var(--s1)", "fill-opacity": 0.35 }, g);
+    el("line", { x1: x(lo), y1: y(lo), x2: x(hi), y2: y(hi), stroke: "var(--s2)", "stroke-width": 2 }, svg);
+    txt(svg, x(hi * 0.97), y(hi * 0.97) + 18, "perfect estimate", { "text-anchor": "end", fill: "var(--ink-2)" });
+    const focus = el("circle", { r: 6, fill: "none", stroke: "var(--ink)", "stroke-width": 2, visibility: "hidden" }, svg);
+    const hit = el("rect", { class: "hit", x: left, y: top, width: W - left - right, height: H - top - bottom }, svg);
+    hit.addEventListener("pointermove", e => {
+      const r = svg.getBoundingClientRect(), px = (e.clientX - r.left) * W / r.width, py = (e.clientY - r.top) * H / r.height;
+      let best = null, bd = 24 * 24;
+      for (const p of cfg.points) { const d = (x(p[0]) - px) ** 2 + (y(p[1]) - py) ** 2; if (d < bd) { bd = d; best = p; } }
+      if (!best) { focus.setAttribute("visibility", "hidden"); hideTip(); return; }
+      focus.setAttribute("cx", x(best[0])); focus.setAttribute("cy", y(best[1])); focus.setAttribute("visibility", "visible");
+      showTip(e, [{ value: best[1].toFixed(1), label: "estimated CSAT" }, { value: best[0].toFixed(1), label: "real CSAT" }]);
+    });
+    hit.addEventListener("pointerleave", () => { focus.setAttribute("visibility", "hidden"); hideTip(); });
+  }
+  draw(); new ResizeObserver(draw).observe(root);
+}
+
+// ---- Slope chart: rank on the left vs rank on the right. rows: {label, left, right, color}
+function slope(id, cfg) {
+  const root = document.getElementById(id);
+  function draw() {
+    root.replaceChildren();
+    const lg = document.createElement("div"); lg.className = "legend";
+    for (const s of cfg.legend) {
+      const sp = document.createElement("span"), k = document.createElement("span");
+      k.className = "key-line"; k.style.background = s.color; sp.appendChild(k);
+      sp.appendChild(document.createTextNode(s.name)); lg.appendChild(sp);
+    }
+    root.appendChild(lg);
+    const W = root.clientWidth, n = cfg.rows.length, rowH = 30, top = 28, H = top + n * rowH;
+    const labW = Math.min(130, W * 0.3), xl = labW + 10, xr = W - labW - 10;
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H }, root);
+    const y = r => top + (r - 0.5) * rowH;
+    txt(svg, xl, 14, cfg.leftTitle, { "text-anchor": "middle", fill: "var(--ink-2)", "font-weight": 600 });
+    txt(svg, xr, 14, cfg.rightTitle, { "text-anchor": "middle", fill: "var(--ink-2)", "font-weight": 600 });
+    const sorted = [...cfg.rows].sort((a, b) => (a.color === "var(--neutral)") - (b.color === "var(--neutral)")).reverse();
+    for (const r of sorted) {
+      const g = el("g", {}, svg);
+      el("line", { x1: xl, y1: y(r.left), x2: xr, y2: y(r.right), stroke: r.color, "stroke-width": 2, "stroke-linecap": "round" }, g);
+      for (const [cx, cy] of [[xl, y(r.left)], [xr, y(r.right)]])
+        el("circle", { cx, cy, r: 5, style: `fill:${r.color}`, stroke: "var(--surface)", "stroke-width": 2 }, g);
+      const ink = r.color === "var(--neutral)" ? "var(--ink-2)" : "var(--ink)";
+      txt(g, xl - 12, y(r.left) + 4, `${r.left}. ${r.label}`, { "text-anchor": "end", fill: ink });
+      txt(g, xr + 12, y(r.right) + 4, `${r.right}. ${r.label}`, { fill: ink });
+      const hitLine = el("line", { class: "hit", x1: xl, y1: y(r.left), x2: xr, y2: y(r.right), stroke: "transparent", "stroke-width": 18 }, g);
+      g.insertBefore(hitLine, g.firstChild);
+      const move = r.left - r.right;
+      bindTip(hitLine, [{ label: r.label }, { value: `${r.left} → ${r.right}`, label: move > 0 ? `up ${move}` : move < 0 ? `down ${-move}` : "no change" }]);
+    }
+  }
+  draw(); new ResizeObserver(draw).observe(root);
+}
+
+
+dotplot("c-raw", { rows: DATA.raw, series: [{ name: "Average CSAT", color: "var(--s1)" }], fmt: v => v.toFixed(2),
+                   tickFmt: v => v.toFixed(1), labelValue: true });
+hbar("c-fair", { rows: DATA.fair, fmt: v => fmtSigned(v), tickFmt: v => fmtSigned(v, 1), band: DATA.band, bandLabel: "margin of error" });
+slope("c-slope", { rows: DATA.slope, leftTitle: "Usual rank", rightTitle: "Fair rank",
+                   legend: [{ name: "Rose 4+ places", color: "var(--s1)" }, { name: "Fell 4+ places", color: "var(--neg)" },
+                            { name: "Moved less", color: "var(--neutral)" }] });
+dotplot("c-truth", { rows: DATA.truth, series: [{ name: "Fair score (actual − expected)", color: "var(--s1)" },
+                     { name: "Hidden team quality (planted)", color: "var(--s2)" }], fmt: v => fmtSigned(v), tickFmt: v => fmtSigned(v, 1) });
+
+</script>
+</body>
+</html>

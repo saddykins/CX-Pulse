@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What Drives CSAT</title>
+<meta name="description" content="Multiple linear regression on bank customer survey data: which parts of the service experience move CSAT, and by how much.">
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b; --ink-2: #52514e; --muted: #898781;
+  --grid: #e1e0d9; --axis: #c3c2b7; --border: rgba(11,11,11,0.10);
+  --s1: #2a78d6; --s2: #eb6834; --neg: #e34948; --neutral: #c3c2b7; --band: rgba(137,135,129,0.14);
+  --accent-ink: #1c5cab;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
+    --s1: #3987e5; --s2: #d95926; --neg: #e66767; --neutral: #5a5955; --band: rgba(195,194,183,0.12);
+    --accent-ink: #86b6ef;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+  --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
+  --s1: #3987e5; --s2: #d95926; --neg: #e66767; --neutral: #5a5955; --band: rgba(195,194,183,0.12);
+  --accent-ink: #86b6ef;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink);
+       font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 24px 16px 64px; }
+nav { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; margin-bottom: 28px; }
+nav a { color: var(--ink-2); text-decoration: none; padding: 2px 0; border-bottom: 2px solid transparent; }
+nav a:hover { color: var(--ink); }
+nav a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--s1); font-weight: 600; }
+.eyebrow { color: var(--ink-2); font-size: 13px; letter-spacing: .04em; text-transform: uppercase; margin: 0 0 6px; }
+h1 { font-size: 32px; line-height: 1.2; margin: 0 0 12px; }
+h2 { font-size: 19px; margin: 0 0 4px; }
+h3 { font-size: 14px; margin: 0 0 4px; color: var(--ink); }
+p { margin: 0 0 10px; }
+.lede { font-size: 17px; color: var(--ink-2); max-width: 760px; margin-bottom: 24px; }
+.sub { color: var(--ink-2); font-size: 14px; margin-bottom: 14px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+        padding: 20px; margin: 0 0 20px; }
+.intro { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; }
+.intro p { color: var(--ink-2); font-size: 14.5px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 0 0 20px; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+.tile-label { color: var(--ink-2); font-size: 13.5px; }
+.tile-value { font-size: 30px; font-weight: 600; line-height: 1.25; margin-top: 4px; }
+.tile-note { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.chart { width: 100%; position: relative; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { font: 12.5px system-ui, -apple-system, "Segoe UI", sans-serif; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink-2); margin: 0 0 8px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.key-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.key-bar { width: 14px; height: 10px; border-radius: 2px; display: inline-block; }
+.key-line { width: 16px; height: 2px; display: inline-block; }
+.explain { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px;
+           border-top: 1px solid var(--grid); margin-top: 16px; padding-top: 14px; }
+.explain p { color: var(--ink-2); font-size: 14px; margin: 0; }
+details.numbers { margin-top: 12px; font-size: 13.5px; }
+details.numbers summary { cursor: pointer; color: var(--accent-ink); }
+.table-scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; margin-top: 8px; font-size: 13.5px; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--grid); }
+th { color: var(--ink-2); font-weight: 600; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.findings ol { margin: 0; padding-left: 20px; }
+.findings li { margin-bottom: 8px; }
+.caveat { border-left: 3px solid var(--axis); padding-left: 12px; color: var(--ink-2); font-size: 14px; }
+.next { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 14px; }
+.next a { color: var(--accent-ink); }
+.cards3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 20px; }
+.cards3 a.card { display: block; color: inherit; text-decoration: none; margin: 0; }
+.cards3 a.card:hover { border-color: var(--s1); }
+.cards3 .num-label { color: var(--accent-ink); font-weight: 600; font-size: 13px; }
+.big-finding { font-size: 22px; font-weight: 600; margin: 8px 0; }
+.tooltip { position: fixed; pointer-events: none; z-index: 10; background: var(--surface); color: var(--ink);
+           border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px;
+           box-shadow: 0 4px 16px rgba(0,0,0,0.12); max-width: 260px; display: none; }
+.tooltip .tv { font-weight: 600; font-size: 14px; }
+.tooltip .tl { color: var(--ink-2); }
+.tooltip .row { display: flex; align-items: center; gap: 6px; }
+.hit { fill: transparent; cursor: default; outline: none; }
+.hit:hover + .mark, .hit:focus + .mark { opacity: .8; }
+.hit:focus-visible { stroke: var(--ink); stroke-width: 1; }
+footer { color: var(--muted); font-size: 13px; margin-top: 32px; }
+@media (max-width: 560px) { h1 { font-size: 26px; } .tile-value { font-size: 26px; } .card { padding: 16px 12px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav aria-label="Dashboards"><a href="index.html">Overview</a><a href="drivers.html" aria-current=page>1 · What drives CSAT</a><a href="survey-gap.html">2 · Filling the survey gap</a><a href="branches.html">3 · Comparing branches fairly</a></nav>
+
+<p class="eyebrow">CX Pulse · Part 1</p>
+<h1>What drives customer satisfaction?</h1>
+<p class="lede">A bank knows <em>how</em> satisfied its surveyed customers are, but not <em>why</em>. This analysis uses
+multiple linear regression to work out how much each part of the service experience moves CSAT.</p>
+
+<section class="card intro">
+  <div><h3>The question</h3><p>Which parts of the customer experience raise or lower CSAT (0–10), and by how much?</p></div>
+  <div><h3>The method in plain English</h3><p>Think of CSAT as a recipe. Regression looks at hundreds of customers and works out how much
+  each ingredient (waiting, courtesy, complaints and so on) adds or takes away, with everything else held the same.</p></div>
+  <div><h3>The data</h3><p>997 survey responses from 5,000 synthetic bank customers. The true recipe was planted
+  when the data was created, so the model's answers can be checked.</p></div>
+</section>
+
+<div class="tiles">
+  <div class="tile"><div class="tile-label">Survey responses analysed</div><div class="tile-value">997</div><div class="tile-note">20% of customers answered</div></div>
+  <div class="tile"><div class="tile-label">Differences in CSAT explained</div><div class="tile-value">72%</div><div class="tile-note">the rest is random mood</div></div>
+  <div class="tile"><div class="tile-label">Biggest single lever</div><div class="tile-value">+1.1</div><div class="tile-note">prevent a complaint</div></div>
+  <div class="tile"><div class="tile-label">Drivers with no effect</div><div class="tile-value">2 of 10</div><div class="tile-note">age and products held</div></div>
+</div>
+
+
+<section class="card">
+  <h2>How much each driver moves CSAT</h2>
+  <p class="sub">Change in CSAT for a one-unit increase in each driver, with everything else held the same. Grey = no real effect (p ≥ 0.05).</p>
+  <div class="chart" id="c-effects" role="img" aria-label="How much each driver moves CSAT"></div>
+  <details class="numbers"><summary>Show the numbers</summary><div class="table-scroll"><table><thead><tr><th>Driver</th><th class=num>Effect on CSAT</th><th class=num>p-value</th><th class=num>Real effect?</th></tr></thead><tbody><tr><td>Raised a complaint</td><td class=num>−1.106</td><td class=num>0.000</td><td class=num>yes</td></tr><tr><td>Each extra contact needed</td><td class=num>−0.449</td><td class=num>0.000</td><td class=num>yes</td></tr><tr><td>Call Centre (vs Branch)</td><td class=num>−0.218</td><td class=num>0.000</td><td class=num>yes</td></tr><tr><td>Each extra minute waiting</td><td class=num>−0.059</td><td class=num>0.000</td><td class=num>yes</td></tr><tr><td>Each extra hour to resolve</td><td class=num>−0.035</td><td class=num>0.000</td><td class=num>yes</td></tr><tr><td>Each product held</td><td class=num>−0.010</td><td class=num>0.605</td><td class=num>no</td></tr><tr><td>Each year of age</td><td class=num>+0.001</td><td class=num>0.651</td><td class=num>no</td></tr><tr><td>Each year with the bank</td><td class=num>+0.033</td><td class=num>0.000</td><td class=num>yes</td></tr><tr><td>App (vs Branch)</td><td class=num>+0.349</td><td class=num>0.000</td><td class=num>yes</td></tr><tr><td>Each courtesy point (1–5)</td><td class=num>+0.625</td><td class=num>0.000</td><td class=num>yes</td></tr></tbody></table></div></details>
+  <div class="explain">
+    <div><h3>What this shows</h3><p>Bars to the left lower CSAT; bars to the right raise it. A complaint costs about 1.1 points and each extra contact about 0.45. Each courtesy point adds about 0.6. Units differ (per minute, per point, per complaint), so compare bar lengths with care: the next chart puts them on a common footing.</p></div>
+    <div><h3>What it means for the bank</h3><p>Satisfaction is driven by service and people. Who the customer is (their age, how many products they hold) makes no difference, so there's no case for targeting CX spend by customer type.</p></div>
+  </div>
+</section>
+
+
+<section class="card">
+  <h2>What is each improvement worth?</h2>
+  <p class="sub">CSAT points gained per customer = size of the change × effect per unit.</p>
+  <div class="chart" id="c-whatif" role="img" aria-label="What is each improvement worth?"></div>
+  <details class="numbers"><summary>Show the numbers</summary><table><thead><tr><th>Improvement</th><th class=num>CSAT gain per customer</th></tr></thead><tbody><tr><td>Prevent a complaint</td><td class=num>+1.11</td></tr><tr><td>Raise courtesy by 1 point</td><td class=num>+0.63</td></tr><tr><td>Resolve 1 contact sooner</td><td class=num>+0.45</td></tr><tr><td>Cut wait by 5 minutes</td><td class=num>+0.30</td></tr><tr><td>Resolve 8 hours faster</td><td class=num>+0.28</td></tr></tbody></table></details>
+  <div class="explain">
+    <div><h3>What this shows</h3><p>Preventing a complaint is worth the most, followed by more courteous staff and fixing problems at the first contact. A 5-minute shorter wait is worth about as much as fixing problems 8 hours faster.</p></div>
+    <div><h3>What it means for the bank</h3><p>Set these gains against the cost of each change to decide where to invest. The sizes of change are adjustable: a 10-minute cut in waiting would be worth twice the 5-minute figure.</p></div>
+  </div>
+</section>
+
+
+<section class="card">
+  <h2>Did the model find the true recipe?</h2>
+  <p class="sub">The data is synthetic, so the true effects are known. Each row compares the model&#x27;s estimate with the planted value.</p>
+  <div class="chart" id="c-check" role="img" aria-label="Did the model find the true recipe?"></div>
+  <details class="numbers"><summary>Show the numbers</summary><div class="table-scroll"><table><thead><tr><th>Driver</th><th class=num>Model estimate</th><th class=num>True value</th></tr></thead><tbody><tr><td>Raised a complaint</td><td class=num>−1.106</td><td class=num>−1.200</td></tr><tr><td>Each extra contact needed</td><td class=num>−0.449</td><td class=num>−0.500</td></tr><tr><td>Call Centre (vs Branch)</td><td class=num>−0.218</td><td class=num>−0.250</td></tr><tr><td>Each extra minute waiting</td><td class=num>−0.059</td><td class=num>−0.060</td></tr><tr><td>Each extra hour to resolve</td><td class=num>−0.035</td><td class=num>−0.040</td></tr><tr><td>Each product held</td><td class=num>−0.010</td><td class=num>0.000</td></tr><tr><td>Each year of age</td><td class=num>+0.001</td><td class=num>0.000</td></tr><tr><td>Each year with the bank</td><td class=num>+0.033</td><td class=num>+0.030</td></tr><tr><td>App (vs Branch)</td><td class=num>+0.349</td><td class=num>+0.300</td></tr><tr><td>Each courtesy point (1–5)</td><td class=num>+0.625</td><td class=num>+0.600</td></tr></tbody></table></div></details>
+  <div class="explain">
+    <div><h3>What this shows</h3><p>The two dots sit close together on every row, and both no-effect drivers land on zero. Small gaps are expected: the model learned from about 1,000 responses, each with some random mood in it.</p></div>
+    <div><h3>What it means for the bank</h3><p>Real data never comes with an answer key. Seeing the method recover a known recipe is what justifies trusting it on data where the truth can't be checked.</p></div>
+  </div>
+</section>
+
+<section class="card findings">
+  <h2>Key findings</h2>
+  <ol>
+    <li><strong>Complaints hurt most.</strong> A complaint costs about 1.1 CSAT points.</li>
+    <li><strong>People and first-time fixes matter.</strong> Each courtesy point adds about 0.6; each extra contact costs about 0.45.</li>
+    <li><strong>Waiting matters, but less per minute than often assumed:</strong> about 0.3 points per 5 minutes.</li>
+    <li><strong>Age and products held make no difference.</strong> Focus CX investment on service, not customer type.</li>
+  </ol>
+  <p class="caveat" style="margin-top:14px">Regression shows what is linked to CSAT. Here the links are known to be causes because the data was built that way;
+  with real data, the safer wording is "is linked to".</p>
+</section>
+
+<div class="next"><a href="index.html">← Overview</a><a href="survey-gap.html">Next: filling the survey gap →</a></div>
+
+<footer>CX Pulse · synthetic data with planted answers, built with Python (pandas, statsmodels) · all charts drawn without external libraries</footer>
+</div>
+<script type="application/json" id="data">{"effects": [{"label": "Raised a complaint", "value": -1.106, "color": "var(--neg)", "display": "\u22121.11", "tip": [{"value": "\u22121.106", "label": "Raised a complaint"}, {"label": "p-value 0.000 \u00b7 real effect"}]}, {"label": "Each extra contact needed", "value": -0.449, "color": "var(--neg)", "display": "\u22120.45", "tip": [{"value": "\u22120.449", "label": "Each extra contact needed"}, {"label": "p-value 0.000 \u00b7 real effect"}]}, {"label": "Call Centre (vs Branch)", "value": -0.218, "color": "var(--neg)", "display": "\u22120.22", "tip": [{"value": "\u22120.218", "label": "Call Centre (vs Branch)"}, {"label": "p-value 0.000 \u00b7 real effect"}]}, {"label": "Each extra minute waiting", "value": -0.059, "color": "var(--neg)", "display": "\u22120.06", "tip": [{"value": "\u22120.059", "label": "Each extra minute waiting"}, {"label": "p-value 0.000 \u00b7 real effect"}]}, {"label": "Each extra hour to resolve", "value": -0.035, "color": "var(--neg)", "display": "\u22120.04", "tip": [{"value": "\u22120.035", "label": "Each extra hour to resolve"}, {"label": "p-value 0.000 \u00b7 real effect"}]}, {"label": "Each product held", "value": -0.01, "color": "var(--neutral)", "display": "\u22120.01  no effect", "tip": [{"value": "\u22120.010", "label": "Each product held"}, {"label": "p-value 0.605 \u00b7 no real effect"}]}, {"label": "Each year of age", "value": 0.001, "color": "var(--neutral)", "display": "0.00  no effect", "tip": [{"value": "+0.001", "label": "Each year of age"}, {"label": "p-value 0.651 \u00b7 no real effect"}]}, {"label": "Each year with the bank", "value": 0.033, "color": "var(--s1)", "display": "+0.03", "tip": [{"value": "+0.033", "label": "Each year with the bank"}, {"label": "p-value 0.000 \u00b7 real effect"}]}, {"label": "App (vs Branch)", "value": 0.349, "color": "var(--s1)", "display": "+0.35", "tip": [{"value": "+0.349", "label": "App (vs Branch)"}, {"label": "p-value 0.000 \u00b7 real effect"}]}, {"label": "Each courtesy point (1\u20135)", "value": 0.625, "color": "var(--s1)", "display": "+0.62", "tip": [{"value": "+0.625", "label": "Each courtesy point (1\u20135)"}, {"label": "p-value 0.000 \u00b7 real effect"}]}], "whatif": [{"label": "Prevent a complaint", "value": 1.106, "color": "var(--s1)"}, {"label": "Raise courtesy by 1 point", "value": 0.625, "color": "var(--s1)"}, {"label": "Resolve 1 contact sooner", "value": 0.449, "color": "var(--s1)"}, {"label": "Cut wait by 5 minutes", "value": 0.297, "color": "var(--s1)"}, {"label": "Resolve 8 hours faster", "value": 0.283, "color": "var(--s1)"}], "check": [{"label": "Raised a complaint", "values": [-1.106, -1.2]}, {"label": "Each extra contact needed", "values": [-0.449, -0.5]}, {"label": "Call Centre (vs Branch)", "values": [-0.218, -0.25]}, {"label": "Each extra minute waiting", "values": [-0.059, -0.06]}, {"label": "Each extra hour to resolve", "values": [-0.035, -0.04]}, {"label": "Each product held", "values": [-0.01, 0.0]}, {"label": "Each year of age", "values": [0.001, 0.0]}, {"label": "Each year with the bank", "values": [0.033, 0.03]}, {"label": "App (vs Branch)", "values": [0.349, 0.3]}, {"label": "Each courtesy point (1\u20135)", "values": [0.625, 0.6]}]}</script>
+<script>
+const NS = "http://www.w3.org/2000/svg";
+const DATA = JSON.parse(document.getElementById("data").textContent);
+const tip = document.createElement("div"); tip.className = "tooltip"; document.body.appendChild(tip);
+
+function el(tag, attrs = {}, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function txt(parent, x, y, s, attrs = {}) {
+  const t = el("text", Object.assign({ x, y, fill: "var(--ink-2)" }, attrs), parent);
+  t.textContent = s; return t;
+}
+function showTip(evt, lines) {
+  tip.replaceChildren();
+  for (const l of lines) {
+    const row = document.createElement("div"); row.className = "row";
+    if (l.color) { const k = document.createElement("span"); k.className = "key-line"; k.style.background = l.color; row.appendChild(k); }
+    if (l.value !== undefined) { const v = document.createElement("span"); v.className = "tv"; v.textContent = l.value; row.appendChild(v); }
+    if (l.label) { const s = document.createElement("span"); s.className = "tl"; s.textContent = l.label; row.appendChild(s); }
+    tip.appendChild(row);
+  }
+  tip.style.display = "block";
+  let x, y;
+  if (evt.type === "focus") { const r = evt.target.getBoundingClientRect(); x = r.left + r.width / 2; y = r.top; }
+  else { x = evt.clientX; y = evt.clientY; }
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.min(Math.max(8, x + 14), window.innerWidth - w - 8) + "px";
+  tip.style.top = Math.max(8, y - h - 12) + "px";
+}
+function hideTip() { tip.style.display = "none"; }
+function bindTip(node, lines) {
+  node.setAttribute("tabindex", "0");
+  node.addEventListener("pointermove", e => showTip(e, lines));
+  node.addEventListener("pointerleave", hideTip);
+  node.addEventListener("focus", e => showTip(e, lines));
+  node.addEventListener("blur", hideTip);
+}
+function niceTicks(lo, hi, n = 5) {
+  const span = hi - lo, step0 = span / n, mag = Math.pow(10, Math.floor(Math.log10(step0)));
+  const err = step0 / mag, step = (err >= 7.5 ? 10 : err >= 3.5 ? 5 : err >= 1.5 ? 2 : 1) * mag;
+  const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+const fmtSigned = (v, dp = 2) => {
+  if (Math.abs(v) < 0.5 * Math.pow(10, -dp)) return (0).toFixed(dp);
+  return (v > 0 ? "+" : "−") + Math.abs(v).toFixed(dp);
+};
+const fmtPct = v => Math.round(v * 100) + "%";
+// Horizontal bar whose data end is rounded and baseline end is square
+function barPath(x0, x1, y, h, r = 4) {
+  const left = Math.min(x0, x1), right = Math.max(x0, x1), w = right - left;
+  r = Math.min(r, w / 2, h / 2);
+  if (x1 >= x0) return `M${left},${y}H${right - r}Q${right},${y} ${right},${y + r}V${y + h - r}Q${right},${y + h} ${right - r},${y + h}H${left}Z`;
+  return `M${right},${y}H${left + r}Q${left},${y} ${left},${y + r}V${y + h - r}Q${left},${y + h} ${left + r},${y + h}H${right}Z`;
+}
+function colPath(x, y0, y1, w, r = 4) {
+  const top = Math.min(y0, y1), h = Math.abs(y1 - y0); r = Math.min(r, w / 2, h);
+  return `M${x},${y0}V${top + r}Q${x},${top} ${x + r},${top}H${x + w - r}Q${x + w},${top} ${x + w},${top + r}V${y0}Z`;
+}
+function axisX(svg, x, ticks, y0, y1, fmt) {
+  for (const t of ticks) {
+    el("line", { x1: x(t), x2: x(t), y1: y0, y2: y1, stroke: t === 0 ? "var(--axis)" : "var(--grid)", "stroke-width": 1 }, svg);
+    txt(svg, x(t), y1 + 16, fmt(t), { "text-anchor": "middle", fill: "var(--muted)", "font-variant-numeric": "tabular-nums" });
+  }
+}
+
+// ---- Horizontal bars (can be negative). rows: {label, value, color, tip:[...]}
+function hbar(id, cfg) {
+  const root = document.getElementById(id);
+  function draw() {
+    root.replaceChildren();
+    const W = root.clientWidth, narrow = W < 560;
+    // On narrow screens the row name sits above its bar, so the bars get the full width
+    const labelW = narrow ? 0 : 210, rowH = narrow ? 46 : 34, barH = 16, top = cfg.band ? 22 : 6;
+    const barOffset = narrow ? 22 : (rowH - barH) / 2;
+    const H = top + cfg.rows.length * rowH + 28;
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H }, root);
+    const vals = cfg.rows.map(r => r.value).concat([0], cfg.band ? cfg.band : []);
+    let lo = Math.min(...vals), hi = Math.max(...vals); const pad = (hi - lo) * 0.03;
+    lo = lo < 0 ? lo - pad : 0; hi = hi > 0 ? hi + pad : 0;
+    // Fixed room for value labels beyond the bar ends, so they never collide with row names
+    const room = narrow ? 44 : 52;
+    const x0 = labelW + 10 + (lo < 0 ? room : 0), x1 = W - 8 - (hi > 0 ? (cfg.rightRoom || room) : 0);
+    const x = v => x0 + (v - lo) / (hi - lo) * (x1 - x0);
+    const yEnd = top + cfg.rows.length * rowH;
+    axisX(svg, x, niceTicks(lo, hi, narrow ? 4 : 6), top, yEnd, cfg.tickFmt || (v => v));
+    if (cfg.band) {
+      el("rect", { x: x(cfg.band[0]), y: top, width: x(cfg.band[1]) - x(cfg.band[0]), height: yEnd - top, fill: "var(--band)" }, svg);
+      txt(svg, (x(cfg.band[0]) + x(cfg.band[1])) / 2, top - 8, cfg.bandLabel || "",
+          { "text-anchor": "middle", fill: "var(--muted)", "font-size": 11.5 });
+    }
+    cfg.rows.forEach((r, i) => {
+      const y = top + i * rowH + barOffset;
+      if (narrow) txt(svg, 0, top + i * rowH + 15, r.label, { fill: "var(--ink)" });
+      else txt(svg, labelW, y + barH / 2 + 4, r.label, { "text-anchor": "end", fill: "var(--ink)" });
+      const g = el("g", {}, svg);
+      const hit = el("rect", { class: "hit", x: 0, y: top + i * rowH, width: W, height: rowH }, g);
+      el("path", { class: "mark", d: barPath(x(0), x(r.value), y, barH), style: `fill:${r.color}` }, g);
+      const right = r.value >= 0;
+      txt(g, x(r.value) + (right ? 6 : -6), y + barH / 2 + 4, r.display || cfg.fmt(r.value),
+          { "text-anchor": right ? "start" : "end", fill: "var(--ink)", "font-weight": 600 });
+      bindTip(hit, r.tip || [{ value: cfg.fmt(r.value), label: r.label }]);
+    });
+    el("line", { x1: x(0), x2: x(0), y1: top, y2: yEnd, stroke: "var(--axis)", "stroke-width": 1 }, svg);
+  }
+  draw(); new ResizeObserver(draw).observe(root);
+}
+
+// ---- Dot plot. rows: {label, values:[...]}, series: [{name, color}]
+function dotplot(id, cfg) {
+  const root = document.getElementById(id);
+  function draw() {
+    root.replaceChildren();
+    if (cfg.series.length > 1) {
+      const lg = document.createElement("div"); lg.className = "legend";
+      for (const s of cfg.series) {
+        const sp = document.createElement("span"), k = document.createElement("span");
+        k.className = "key-dot";
+        if (cfg.series.indexOf(s) === 0) k.style.background = s.color;
+        else { k.style.border = `2.5px solid ${s.color}`; k.style.width = k.style.height = "12px"; }
+        sp.appendChild(k);
+        sp.appendChild(document.createTextNode(s.name)); lg.appendChild(sp);
+      }
+      root.appendChild(lg);
+    }
+    const W = root.clientWidth, narrow = W < 560;
+    const labelW = narrow ? Math.min(150, W * 0.42) : 210, rowH = 30, top = 6;
+    const H = top + cfg.rows.length * rowH + 28;
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H }, root);
+    const all = cfg.rows.flatMap(r => r.values).concat(cfg.domain || []);
+    let lo = Math.min(...all), hi = Math.max(...all); const pad = (hi - lo) * 0.08;
+    lo = cfg.domain ? cfg.domain[0] : lo - pad; hi = cfg.domain ? cfg.domain[1] : hi + pad;
+    const x0 = labelW + 12, x1 = W - 16, x = v => x0 + (v - lo) / (hi - lo) * (x1 - x0);
+    const yEnd = top + cfg.rows.length * rowH;
+    axisX(svg, x, niceTicks(lo, hi, narrow ? 4 : 6), top, yEnd, cfg.tickFmt || (v => v));
+    cfg.rows.forEach((r, i) => {
+      const cy = top + i * rowH + rowH / 2;
+      txt(svg, labelW, cy + 4, r.label, { "text-anchor": "end", fill: "var(--ink)" });
+      const g = el("g", {}, svg);
+      const hit = el("rect", { class: "hit", x: 0, y: top + i * rowH, width: W, height: rowH }, g);
+      if (r.values.length > 1)
+        el("line", { x1: x(Math.min(...r.values)), x2: x(Math.max(...r.values)), y1: cy, y2: cy, stroke: "var(--axis)", "stroke-width": 2 }, g);
+      // Later series are drawn as hollow rings so an overlapping earlier dot stays visible
+      r.values.forEach((v, j) => j === 0
+        ? el("circle", { cx: x(v), cy, r: 5.5, style: `fill:${cfg.series[j].color}`, stroke: "var(--surface)", "stroke-width": 2 }, g)
+        : el("circle", { cx: x(v), cy, r: 6, fill: "none", style: `stroke:${cfg.series[j].color}`, "stroke-width": 2.5 }, g));
+      if (cfg.labelValue) txt(g, x(Math.max(...r.values)) + 12, cy + 4, cfg.fmt(r.values[0]), { fill: "var(--ink)", "font-weight": 600 });
+      bindTip(hit, [{ label: r.label }].concat(r.values.map((v, j) => ({ color: cfg.series[j].color, value: cfg.fmt(v), label: cfg.series[j].name }))));
+    });
+  }
+  draw(); new ResizeObserver(draw).observe(root);
+}
+
+// ---- Columns with an optional reference line. rows: {label, value, note}
+function columns(id, cfg) {
+  const root = document.getElementById(id);
+  function draw() {
+    root.replaceChildren();
+    const W = root.clientWidth, H = 260, left = 44, right = 12, top = 22, bottom = 34;
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H }, root);
+    const hi = Math.max(...cfg.rows.map(r => r.value), cfg.ref ? cfg.ref.value : 0) * 1.15;
+    const y = v => top + (1 - v / hi) * (H - top - bottom);
+    for (const t of niceTicks(0, hi, 4)) {
+      el("line", { x1: left, x2: W - right, y1: y(t), y2: y(t), stroke: t === 0 ? "var(--axis)" : "var(--grid)" }, svg);
+      txt(svg, left - 8, y(t) + 4, cfg.tickFmt(t), { "text-anchor": "end", fill: "var(--muted)" });
+    }
+    const band = (W - left - right) / cfg.rows.length, bw = Math.min(24, band * 0.5);
+    cfg.rows.forEach((r, i) => {
+      const cx = left + band * i + band / 2;
+      const g = el("g", {}, svg);
+      const hit = el("rect", { class: "hit", x: cx - band / 2, y: top, width: band, height: H - top - bottom }, g);
+      el("path", { class: "mark", d: colPath(cx - bw / 2, y(0), y(r.value), bw), style: `fill:${cfg.color}` }, g);
+      txt(g, cx, y(r.value) - 7, cfg.fmt(r.value), { "text-anchor": "middle", fill: "var(--ink)", "font-weight": 600 });
+      txt(svg, cx, H - bottom + 18, r.label, { "text-anchor": "middle", fill: "var(--ink-2)" });
+      bindTip(hit, [{ value: cfg.fmt(r.value), label: r.note || r.label }]);
+    });
+    if (cfg.ref) {
+      el("line", { x1: left, x2: W - right, y1: y(cfg.ref.value), y2: y(cfg.ref.value), stroke: "var(--ink-2)", "stroke-width": 1.5 }, svg);
+      txt(svg, W - right, y(cfg.ref.value) - 6, cfg.ref.label, { "text-anchor": "end", fill: "var(--ink-2)" });
+    }
+  }
+  draw(); new ResizeObserver(draw).observe(root);
+}
+
+// ---- Scatter with a y = x reference line and nearest-point hover
+function scatter(id, cfg) {
+  const root = document.getElementById(id);
+  function draw() {
+    root.replaceChildren();
+    const W = root.clientWidth, H = Math.min(420, Math.max(300, W * 0.62)), left = 44, right = 14, top = 10, bottom = 42;
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H }, root);
+    const [lo, hi] = cfg.domain;
+    const x = v => left + (v - lo) / (hi - lo) * (W - left - right), y = v => top + (1 - (v - lo) / (hi - lo)) * (H - top - bottom);
+    for (const t of niceTicks(lo, hi, 5)) {
+      el("line", { x1: left, x2: W - right, y1: y(t), y2: y(t), stroke: "var(--grid)" }, svg);
+      el("line", { x1: x(t), x2: x(t), y1: top, y2: H - bottom, stroke: "var(--grid)" }, svg);
+      txt(svg, left - 8, y(t) + 4, t, { "text-anchor": "end", fill: "var(--muted)" });
+      txt(svg, x(t), H - bottom + 16, t, { "text-anchor": "middle", fill: "var(--muted)" });
+    }
+    txt(svg, (left + W - right) / 2, H - 6, cfg.xLabel, { "text-anchor": "middle", fill: "var(--ink-2)" });
+    txt(svg, left + 4, top + 12, cfg.yLabel, { fill: "var(--ink-2)" });
+    const g = el("g", {}, svg);
+    for (const [a, b] of cfg.points) el("circle", { cx: x(a), cy: y(b), r: 4, style: "fill:var(--s1)", "fill-opacity": 0.35 }, g);
+    el("line", { x1: x(lo), y1: y(lo), x2: x(hi), y2: y(hi), stroke: "var(--s2)", "stroke-width": 2 }, svg);
+    txt(svg, x(hi * 0.97), y(hi * 0.97) + 18, "perfect estimate", { "text-anchor": "end", fill: "var(--ink-2)" });
+    const focus = el("circle", { r: 6, fill: "none", stroke: "var(--ink)", "stroke-width": 2, visibility: "hidden" }, svg);
+    const hit = el("rect", { class: "hit", x: left, y: top, width: W - left - right, height: H - top - bottom }, svg);
+    hit.addEventListener("pointermove", e => {
+      const r = svg.getBoundingClientRect(), px = (e.clientX - r.left) * W / r.width, py = (e.clientY - r.top) * H / r.height;
+      let best = null, bd = 24 * 24;
+      for (const p of cfg.points) { const d = (x(p[0]) - px) ** 2 + (y(p[1]) - py) ** 2; if (d < bd) { bd = d; best = p; } }
+      if (!best) { focus.setAttribute("visibility", "hidden"); hideTip(); return; }
+      focus.setAttribute("cx", x(best[0])); focus.setAttribute("cy", y(best[1])); focus.setAttribute("visibility", "visible");
+      showTip(e, [{ value: best[1].toFixed(1), label: "estimated CSAT" }, { value: best[0].toFixed(1), label: "real CSAT" }]);
+    });
+    hit.addEventListener("pointerleave", () => { focus.setAttribute("visibility", "hidden"); hideTip(); });
+  }
+  draw(); new ResizeObserver(draw).observe(root);
+}
+
+// ---- Slope chart: rank on the left vs rank on the right. rows: {label, left, right, color}
+function slope(id, cfg) {
+  const root = document.getElementById(id);
+  function draw() {
+    root.replaceChildren();
+    const lg = document.createElement("div"); lg.className = "legend";
+    for (const s of cfg.legend) {
+      const sp = document.createElement("span"), k = document.createElement("span");
+      k.className = "key-line"; k.style.background = s.color; sp.appendChild(k);
+      sp.appendChild(document.createTextNode(s.name)); lg.appendChild(sp);
+    }
+    root.appendChild(lg);
+    const W = root.clientWidth, n = cfg.rows.length, rowH = 30, top = 28, H = top + n * rowH;
+    const labW = Math.min(130, W * 0.3), xl = labW + 10, xr = W - labW - 10;
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H }, root);
+    const y = r => top + (r - 0.5) * rowH;
+    txt(svg, xl, 14, cfg.leftTitle, { "text-anchor": "middle", fill: "var(--ink-2)", "font-weight": 600 });
+    txt(svg, xr, 14, cfg.rightTitle, { "text-anchor": "middle", fill: "var(--ink-2)", "font-weight": 600 });
+    const sorted = [...cfg.rows].sort((a, b) => (a.color === "var(--neutral)") - (b.color === "var(--neutral)")).reverse();
+    for (const r of sorted) {
+      const g = el("g", {}, svg);
+      el("line", { x1: xl, y1: y(r.left), x2: xr, y2: y(r.right), stroke: r.color, "stroke-width": 2, "stroke-linecap": "round" }, g);
+      for (const [cx, cy] of [[xl, y(r.left)], [xr, y(r.right)]])
+        el("circle", { cx, cy, r: 5, style: `fill:${r.color}`, stroke: "var(--surface)", "stroke-width": 2 }, g);
+      const ink = r.color === "var(--neutral)" ? "var(--ink-2)" : "var(--ink)";
+      txt(g, xl - 12, y(r.left) + 4, `${r.left}. ${r.label}`, { "text-anchor": "end", fill: ink });
+      txt(g, xr + 12, y(r.right) + 4, `${r.right}. ${r.label}`, { fill: ink });
+      const hitLine = el("line", { class: "hit", x1: xl, y1: y(r.left), x2: xr, y2: y(r.right), stroke: "transparent", "stroke-width": 18 }, g);
+      g.insertBefore(hitLine, g.firstChild);
+      const move = r.left - r.right;
+      bindTip(hitLine, [{ label: r.label }, { value: `${r.left} → ${r.right}`, label: move > 0 ? `up ${move}` : move < 0 ? `down ${-move}` : "no change" }]);
+    }
+  }
+  draw(); new ResizeObserver(draw).observe(root);
+}
+
+
+hbar("c-effects", { rows: DATA.effects, fmt: v => fmtSigned(v), tickFmt: v => fmtSigned(v, 1), rightRoom: 96 });
+hbar("c-whatif", { rows: DATA.whatif, fmt: v => fmtSigned(v), tickFmt: v => v.toFixed(1) });
+dotplot("c-check", { rows: DATA.check, series: [{ name: "Model estimate", color: "var(--s1)" }, { name: "True value (planted)", color: "var(--s2)" }],
+                     fmt: v => fmtSigned(v, 3), tickFmt: v => fmtSigned(v, 1) });
+
+</script>
+</body>
+</html>
